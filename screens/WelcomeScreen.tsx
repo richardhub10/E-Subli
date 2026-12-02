@@ -258,7 +258,7 @@ export default function WelcomeScreen({ navigation }: WelcomeScreenProps) {
             style={styles.secondaryBtn}
             onPress={() => {
               if (Platform.OS !== 'web') Haptics.selectionAsync();
-              navigation.navigate('KulitanGuide');
+              navigation.navigate('KulitanGuide', { initialTab: 'app_guide' });
             }}
             activeOpacity={0.8}
           >

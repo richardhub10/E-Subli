@@ -1,11 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, ScrollView, Platform, Dimensions, Image, Modal } from 'react-native';
 import { StackNavigationProp } from '@react-navigation/stack';
+import { RouteProp } from '@react-navigation/native';
 import { LinearGradient } from 'expo-linear-gradient';
 import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import { kulitanSyllables } from '../data/kulitanData';
 import { getKulitanExemplar } from '../data/kulitanDatasetExemplars';
+import { useAuth } from '../context/AuthContext';
 import { useLanguage } from '../context/LanguageContext';
 import { useQuest } from '../context/QuestContext';
 import KulitanGlyph from '../components/KulitanGlyph';
@@ -17,13 +19,18 @@ const { width } = Dimensions.get('window');
 
 type KulitanGuideScreenProps = {
   navigation: StackNavigationProp<any, any>;
+  route?: RouteProp<any, any>;
 };
 
-type TabType = 'rules' | 'sandbox' | 'history' | 'syllabary';
+type TabType = 'app_guide' | 'rules' | 'sandbox' | 'history' | 'syllabary';
 type GridFilterType = 'all' | 'roots' | 'vowel_i' | 'vowel_u' | 'coda';
 
-export default function KulitanGuideScreen({ navigation }: KulitanGuideScreenProps) {
-  const [activeTab, setActiveTab] = useState<TabType>('rules');
+export default function KulitanGuideScreen({ navigation, route }: KulitanGuideScreenProps) {
+  const { user } = useAuth();
+  const initialTabParam = route?.params?.initialTab as TabType | undefined;
+  const [activeTab, setActiveTab] = useState<TabType>(
+    initialTabParam ?? (!user ? 'app_guide' : 'rules')
+  );
   const [sandboxRoot, setSandboxRoot] = useState('ka');
   const [sandboxVowel, setSandboxVowel] = useState<'a' | 'i' | 'u'>('a');
   const [gridFilter, setGridFilter] = useState<GridFilterType>('all');
@@ -31,6 +38,15 @@ export default function KulitanGuideScreen({ navigation }: KulitanGuideScreenPro
 
   const { language } = useLanguage();
   const quest = useQuest();
+
+  const pickLang = (en: string, ph: string, kpm: string) =>
+    language === 'KPM' ? kpm : language === 'PH' ? ph : en;
+
+  useEffect(() => {
+    if (route?.params?.initialTab) {
+      setActiveTab(route.params.initialTab as TabType);
+    }
+  }, [route?.params?.initialTab]);
 
   useEffect(() => {
     try {
@@ -96,7 +112,9 @@ export default function KulitanGuideScreen({ navigation }: KulitanGuideScreenPro
           <View style={styles.headerPillTag}>
             <Ionicons name="sparkles" size={11} color="#D1582D" style={{ marginRight: 6 }} />
             <Text style={styles.headerSubtitle}>
-              {language === 'EN' ? 'KULITAN GUIDE & HISTORY' : 'GABAY SA KULITAN'}
+              {activeTab === 'app_guide'
+                ? pickLang('HOW TO USE E-SUBLI', 'PAANO GAMITIN ANG E-SUBLI', 'MAKANANU GAMITAN ING E-SUBLI')
+                : pickLang('KULITAN GUIDE & HISTORY', 'GABAY SA KULITAN', 'GIYA KING KULITAN')}
             </Text>
           </View>
         </View>
@@ -105,11 +123,11 @@ export default function KulitanGuideScreen({ navigation }: KulitanGuideScreenPro
           style={styles.guideBadgeIcon} 
           onPress={() => {
             if (Platform.OS !== 'web') Haptics.selectionAsync();
-            setActiveTab('history');
+            setActiveTab(activeTab === 'app_guide' ? 'rules' : 'app_guide');
           }}
           activeOpacity={0.75}
         >
-          <Ionicons name="school" size={20} color="#D1582D" />
+          <Ionicons name={activeTab === 'app_guide' ? 'book' : 'compass'} size={20} color="#D1582D" />
         </TouchableOpacity>
       </View>
 
@@ -117,10 +135,11 @@ export default function KulitanGuideScreen({ navigation }: KulitanGuideScreenPro
       <View style={styles.tabsContainer}>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabsScroll}>
           {[
-            { id: 'rules', labelEn: 'Writing Rules', labelPh: 'Mga Panuntunan', icon: 'book' },
-            { id: 'sandbox', labelEn: 'Garlit Sandbox', labelPh: 'Garlit Simulator', icon: 'sparkles' },
-            { id: 'history', labelEn: 'History & Roots', labelPh: 'Kasaysayan', icon: 'time' },
-            { id: 'syllabary', labelEn: 'Syllabary Grid', labelPh: 'Talaan ng Titik', icon: 'grid' },
+            { id: 'app_guide', labelEn: 'App Guide', labelPh: 'Gabay sa App', labelKpm: 'Giya king App', icon: 'compass' },
+            { id: 'rules', labelEn: 'Writing Rules', labelPh: 'Mga Panuntunan', labelKpm: 'Tuntunan', icon: 'book' },
+            { id: 'sandbox', labelEn: 'Garlit Sandbox', labelPh: 'Garlit Simulator', labelKpm: 'Garlit Lab', icon: 'sparkles' },
+            { id: 'history', labelEn: 'History & Roots', labelPh: 'Kasaysayan', labelKpm: 'Amlat', icon: 'time' },
+            { id: 'syllabary', labelEn: 'Syllabary Grid', labelPh: 'Talaan ng Titik', labelKpm: 'Listaan Titik', icon: 'grid' },
           ].map((tab) => {
             const isActive = activeTab === tab.id;
             return (
@@ -137,14 +156,14 @@ export default function KulitanGuideScreen({ navigation }: KulitanGuideScreenPro
                   <View style={styles.tabGradientActive}>
                     <Ionicons name={tab.icon as any} size={14} color="#FFFFFF" />
                     <Text style={styles.tabBtnTextActive}>
-                      {language === 'EN' ? tab.labelEn : tab.labelPh}
+                      {pickLang(tab.labelEn, tab.labelPh, tab.labelKpm)}
                     </Text>
                   </View>
                 ) : (
                   <View style={styles.tabInnerInactive}>
                     <Ionicons name={tab.icon as any} size={14} color="#8C7A6B" />
                     <Text style={styles.tabBtnText}>
-                      {language === 'EN' ? tab.labelEn : tab.labelPh}
+                      {pickLang(tab.labelEn, tab.labelPh, tab.labelKpm)}
                     </Text>
                   </View>
                 )}
@@ -160,6 +179,274 @@ export default function KulitanGuideScreen({ navigation }: KulitanGuideScreenPro
         showsVerticalScrollIndicator={false}
       >
         
+        {/* ========================================================= */}
+        {/* TAB 0: HOW TO USE THE E-SUBLI APP (WELCOME APP GUIDE)     */}
+        {/* ========================================================= */}
+        {activeTab === 'app_guide' && (
+          <View style={styles.tabContentGroup}>
+            
+            {/* Hero Walkthrough Card */}
+            <LinearGradient
+              colors={['#0F172A', '#1E293B']}
+              start={{ x: 0, y: 0 }}
+              end={{ x: 1, y: 1 }}
+              style={styles.appGuideHeroCard}
+            >
+              <View style={styles.appGuideHeroBadge}>
+                <Ionicons name="sparkles" size={11} color="#FBBF24" />
+                <Text style={styles.appGuideHeroBadgeText}>
+                  {pickLang('USER WALKTHROUGH', 'GABAY SA PAGGAMIT', 'GIYA KING PAMAGGAMIT')}
+                </Text>
+              </View>
+              <Text style={styles.appGuideHeroTitle}>
+                {pickLang(
+                  'How to Use E-Subli',
+                  'Paano Gamitin ang E-Subli',
+                  'Makananu yang Gamitan ing E-Subli'
+                )}
+              </Text>
+              <Text style={styles.appGuideHeroDesc}>
+                {pickLang(
+                  'Your complete guide to learning, writing, scanning, and battling with Sulat Kapampangan (Kulitan).',
+                  'Kumpletong gabay sa pag-aaral, pagsulat, pag-scan, at pakikipaglaban gamit ang Sulat Kapampangan (Kulitan).',
+                  'Kumpletung giya king pamagaral, pamanyulat, pama-scan, at pamilaban gamit ing Sulat Kapampangan (Kulitan).'
+                )}
+              </Text>
+
+              <View style={styles.appGuideStepPillsRow}>
+                {[
+                  { num: '1', label: pickLang('Learn', 'Matuto', 'Magaral') },
+                  { num: '2', label: pickLang('Practice', 'Magsanay', 'Magsane') },
+                  { num: '3', label: pickLang('Battle', 'Lumaban', 'Lumaban') },
+                ].map((pill) => (
+                  <View key={pill.num} style={styles.appGuideStepPill}>
+                    <View style={styles.appGuideStepPillNum}>
+                      <Text style={styles.appGuideStepPillNumText}>{pill.num}</Text>
+                    </View>
+                    <Text style={styles.appGuideStepPillLabel}>{pill.label}</Text>
+                  </View>
+                ))}
+              </View>
+            </LinearGradient>
+
+            {/* Guide Step Cards */}
+            {[
+              {
+                step: 'STEP 01 • WELCOME & ACCOUNT',
+                title: pickLang(
+                  'Choose Language & Sign In',
+                  'Pumili ng Wika at Mag-login',
+                  'Mamili kang Amanu at Mag-login'
+                ),
+                icon: 'person-add-outline',
+                iconColor: '#D1582D',
+                iconBg: '#FFF1EE',
+                desc: pickLang(
+                  'On the Welcome Page, select EN (English), PH (Tagalog), or KPM (Kapampangan). Tap "START JOURNEY" to log in with Email or Google so your XP, Levels, Streaks, and Rank Points are saved.',
+                  'Sa Welcome Page, pumili ng EN, PH, o KPM. Pindutin ang "SIMULAN ANG PAGLALAKBAY" para mag-login gamit ang Email o Google upang ma-save ang iyong XP, Antas, at Streak.',
+                  'King Welcome Page, mamili kang EN, PH, o KPM. Pindutan ing "UMPISAN ING PAMAGLAKBE" bang mag-login gamit ing Email o Google para ma-save ing kekang XP at Antas.'
+                ),
+                tips: [
+                  pickLang('Switch languages anytime on Welcome, Login, or Home.', 'Maaaring magpalit ng wika kahit kailan.', 'Malyaring manalili amanu kapilan man.'),
+                  pickLang('Tap "Create Account" on Login if you are a new scholar.', 'Pindutin ang "Gumawa ng Account" kung bago ka pa lang.', 'Pindutan ing "Gawa Account" nung bayu ka pa mu.'),
+                ],
+              },
+              {
+                step: 'STEP 02 • HOME DASHBOARD',
+                title: pickLang(
+                  'Daily Quests & Syllable Spotlight',
+                  'Pang-araw-araw na Misyon at Titik',
+                  'Aldo-aldong Misyun at Titik'
+                ),
+                icon: 'home-outline',
+                iconColor: '#D97706',
+                iconBg: '#FEF3C7',
+                desc: pickLang(
+                  'Your Home dashboard tracks your Scholar Level (100 XP per level), daily streak, and active Daily Quest. Complete quests and tap CLAIM for bonus XP, or tap Syllable Spotlight for +25 XP practice.',
+                  'Makikita sa Home ang iyong Antas (100 XP bawat antas), streak, at Daily Quest. Tapusin ang misyon at pindutin ang KUNIN para sa bonus XP, o subukan ang Titik ng Araw (+25 XP).',
+                  'Akit me king Bale ing kekang Antas (100 XP balang antas), streak, at Daily Quest. Yarian me ing misyun at pindutan ing CLAIM para king dagdag XP.'
+                ),
+                tips: [
+                  pickLang('Every 100 XP levels up your Scholar rank.', 'Bawat 100 XP ay magpapataas ng iyong Antas.', 'Balang 100 XP mitas ya ing kekang Antas.'),
+                  pickLang('Check your Rank Points (RP) and Friends right from the top bar.', 'Tingnan ang iyong RP at mga Kaibigan sa itaas na bahagi.', 'Lawen ing RP at Kakaluguran king babo.'),
+                ],
+              },
+              {
+                step: 'STEP 03 • LEARN TAB',
+                title: pickLang(
+                  'Read Hub, Write & Trace, and Guide',
+                  'Read Hub, Magsulat, at Gabay',
+                  'Read Hub, Sumulat, at Giya'
+                ),
+                icon: 'book-outline',
+                iconColor: '#B83814',
+                iconBg: '#FFF1EE',
+                desc: pickLang(
+                  'Tap the Learn icon in the bottom navigation bar to choose your study path: master flashcards in Read Hub (+5 XP per card), draw characters in Write & Trace with a 3-star grader, or study Kulitan rules here.',
+                  'Pindutin ang Learn sa ibaba: mag-aral gamit ang flashcards sa Read Hub (+5 XP), magsanay magsulat sa Write & Trace, o basahin ang mga panuntunan ng Kulitan dito.',
+                  'Pindutan ing Learn king lalam: magaral gamit ing flashcards king Read Hub (+5 XP), sumulat king Write & Trace, o basan ing tuntunan ning Kulitan keni.'
+                ),
+                tips: [
+                  pickLang('Turn on Practice Mode in Read Hub for spaced repetition.', 'I-on ang Practice Mode sa Read Hub para sa mas mabisang pag-alala.', 'I-on ing Practice Mode king Read Hub para mas mabilis makatanda.'),
+                  pickLang('Use Write & Trace Blind Mode to test memory without outlines.', 'Gamitin ang Blind Mode sa Write & Trace upang subukan ang memorya.', 'Gamitan ing Blind Mode king Write & Trace para subukan ing memorya.'),
+                ],
+              },
+              {
+                step: 'STEP 04 • AI CAMERA SCANNER',
+                title: pickLang(
+                  'Scan Kulitan Glyphs Instantly',
+                  'I-scan ang mga Titik ng Kulitan',
+                  'I-scan la ring Titik Kulitan'
+                ),
+                icon: 'scan-outline',
+                iconColor: '#0284C7',
+                iconBg: '#F0F9FF',
+                desc: pickLang(
+                  'Tap the glowing center Scan button in the bottom dock to open the Camera Scanner. Point at handwritten or printed Kulitan—or upload an image from your gallery—to recognize the syllable and earn XP.',
+                  'Pindutin ang gitnang Scan button sa ibaba para buksan ang Camera Scanner. Itutok sa sulat-kamay o naka-print na Kulitan—o mag-upload ng larawan—upang makilala ang pantig.',
+                  'Pindutan ing gitnang Scan button king lalam para buklat ing Camera Scanner. Itutuk king sinulat a Kulitan o mag-upload larawan bang kilalanan ing pantig.'
+                ),
+                tips: [
+                  pickLang('Keep the glyph centered inside the viewfinder frame with good lighting.', 'Ilagay sa gitna ng frame ang titik nang may sapat na liwanag.', 'Ilage king libutad ning frame ing titik a maki masalese sala.'),
+                ],
+              },
+              {
+                step: 'STEP 05 • BATTLE & ARENA',
+                title: pickLang(
+                  'Solo Practice & 1v1 Multiplayer',
+                  'Solo Practice at 1v1 Labanan',
+                  'Solo Practice at 1v1 Labaan'
+                ),
+                icon: 'trophy-outline',
+                iconColor: '#059669',
+                iconBg: '#ECFDF5',
+                desc: pickLang(
+                  'Play Solo Practice offline to build up to 5x streak multipliers, or enter the Multiplayer Lobby to battle online scholars in real-time 1v1 quizzes and climb the Leaderboard.',
+                  'Maglaro ng Solo Practice kahit offline para sa 5x streak multiplier, o sumali sa Multiplayer Lobby para sa 1v1 quiz laban sa ibang manlalaro at umakyat sa Leaderboard.',
+                  'Mamyalung Solo Practice para king 5x streak multiplier, o makiabe king Multiplayer Lobby para king 1v1 quiz at mitas king Leaderboard.'
+                ),
+                tips: [
+                  pickLang('Add friends in the Friends screen to send direct 1v1 duel challenges.', 'Magdagdag ng mga kaibigan upang makapagpadala ng 1v1 hamon.', 'Magdagdag kakaluguran bang makapagparalang 1v1 hamon.'),
+                ],
+              },
+              {
+                step: 'STEP 06 • SCHOLAR UTILITIES',
+                title: pickLang(
+                  'Translator, Phrasebook & Profile',
+                  'Tagasalin, Talasalitaan at Profile',
+                  'Pamanalin, Talasalitan at Profile'
+                ),
+                icon: 'language-outline',
+                iconColor: '#7C3AED',
+                iconBg: '#F5F3FF',
+                desc: pickLang(
+                  'Convert sentences between Kapampangan, Tagalog, and English in the Translator with Horizontal or Vertical (Tinduk) Kulitan output, and explore 120+ authentic idioms in the Phrasebook.',
+                  'Magsalin sa pagitan ng Kapampangan, Tagalog, at English gamit ang Tagasalin na may patayo o pahalang na Kulitan, at tuklasin ang 120+ parirala sa Talasalitaan.',
+                  'Magsalin king Kapampangan, Tagalog, at English king Pamanalin a maki patayo o pahalang a Kulitan, at lawan la ring 120+ parirala king Talasalitan.'
+                ),
+                tips: [
+                  pickLang('Tap the copy icon in Phrasebook or Translator to share phrases easily.', 'Pindutin ang copy icon upang madaling makopya ang mga parirala.', 'Pindutan ing copy icon para malagwang makopya ring parirala.'),
+                ],
+              },
+            ].map((item, idx) => (
+              <View key={idx} style={styles.card}>
+                <HeritageCornerOrnament position="topRight" />
+                <View style={styles.cardHeaderRow}>
+                  <View style={[styles.cardHeaderIcon, { backgroundColor: item.iconBg }]}>
+                    <Ionicons name={item.icon as any} size={18} color={item.iconColor} />
+                  </View>
+                  <View style={styles.cardTitleCol}>
+                    <Text style={[styles.cardSectionBadge, { color: item.iconColor }]}>{item.step}</Text>
+                    <Text style={styles.cardTitle}>{item.title}</Text>
+                  </View>
+                </View>
+
+                <Text style={styles.cardText}>{item.desc}</Text>
+
+                <View style={styles.appGuideTipsBox}>
+                  {item.tips.map((tip, tipIdx) => (
+                    <View key={tipIdx} style={styles.appGuideTipRow}>
+                      <Ionicons name="checkmark-circle" size={14} color={item.iconColor} style={{ marginTop: 2 }} />
+                      <Text style={styles.appGuideTipText}>{tip}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            ))}
+
+            {/* Quick Navigation Inside Guide + Start Journey / Back to Home CTA */}
+            <View style={styles.appGuideFooterCard}>
+              <Text style={styles.appGuideFooterTitle}>
+                {pickLang(
+                  'Ready to Explore Kulitan?',
+                  'Handa ka na bang matuto ng Kulitan?',
+                  'Makasadya na ka bang magaral Kulitan?'
+                )}
+              </Text>
+              <Text style={styles.appGuideFooterSub}>
+                {pickLang(
+                  'Jump directly into the Kulitan script lessons above, or start your scholar journey now.',
+                  'Buksan ang mga aralin sa pagsulat ng Kulitan sa itaas, o simulan na ang iyong paglalakbay.',
+                  'Buklat la ring aralin king pamanyulat Kulitan king babo, o umpisan ne ing kekang pamaglakbe.'
+                )}
+              </Text>
+
+              <View style={styles.appGuideQuickTabsRow}>
+                <TouchableOpacity
+                  style={styles.appGuideQuickTabBtn}
+                  onPress={() => {
+                    if (Platform.OS !== 'web') Haptics.selectionAsync();
+                    setActiveTab('rules');
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="book" size={14} color="#D1582D" />
+                  <Text style={styles.appGuideQuickTabText}>
+                    {pickLang('Writing Rules', 'Mga Panuntunan', 'Tuntunan')}
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={styles.appGuideQuickTabBtn}
+                  onPress={() => {
+                    if (Platform.OS !== 'web') Haptics.selectionAsync();
+                    setActiveTab('sandbox');
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="sparkles" size={14} color="#D97706" />
+                  <Text style={styles.appGuideQuickTabText}>
+                    {pickLang('Try Garlit Lab', 'Garlit Simulator', 'Subukan Garlit')}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+
+              <TouchableOpacity
+                style={styles.sandboxCtaBtn}
+                onPress={() => {
+                  if (Platform.OS !== 'web') Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  if (user) {
+                    navigation.navigate('Home');
+                  } else {
+                    navigation.navigate('Login');
+                  }
+                }}
+                activeOpacity={0.88}
+              >
+                <LinearGradient colors={['#F97316', '#EA580C', '#C2410C']} style={styles.sandboxCtaGradient}>
+                  <Ionicons name={user ? 'home' : 'arrow-forward-circle'} size={18} color="#FFFFFF" />
+                  <Text style={styles.sandboxCtaBtnText}>
+                    {user
+                      ? pickLang('Go to Home Dashboard →', 'Pumunta sa Home →', 'Munta king Bale →')
+                      : pickLang('Start Journey (Login / Sign Up) →', 'Simulan (Mag-login / Mag-rehistro) →', 'Umpisan (Mag-login / Gawa Account) →')}
+                  </Text>
+                </LinearGradient>
+              </TouchableOpacity>
+            </View>
+
+          </View>
+        )}
+
         {/* ========================================================= */}
         {/* TAB 1: WRITING RULES                                      */}
         {/* ========================================================= */}
@@ -456,13 +743,21 @@ export default function KulitanGuideScreen({ navigation }: KulitanGuideScreenPro
               {/* PRACTICE CTA */}
               <TouchableOpacity
                 style={styles.sandboxCtaBtn}
-                onPress={() => navigation.navigate('WriteTrace', { selectedSyllable: currentModified })}
+                onPress={() => {
+                  if (user) {
+                    navigation.navigate('WriteTrace', { selectedSyllable: currentModified });
+                  } else {
+                    navigation.navigate('Login');
+                  }
+                }}
                 activeOpacity={0.88}
               >
                 <LinearGradient colors={['#D1582D', '#B83814']} style={styles.sandboxCtaGradient}>
-                  <MaterialCommunityIcons name="draw-pen" size={18} color="#FFFFFF" />
+                  <MaterialCommunityIcons name={user ? 'draw-pen' : 'login'} size={18} color="#FFFFFF" />
                   <Text style={styles.sandboxCtaBtnText}>
-                    {language === 'EN' ? `Practice "${currentModified.toUpperCase()}" in Studio →` : `Sanayin ang "${currentModified.toUpperCase()}" sa Studio →`}
+                    {user
+                      ? (language === 'EN' ? `Practice "${currentModified.toUpperCase()}" in Studio →` : `Sanayin ang "${currentModified.toUpperCase()}" sa Studio →`)
+                      : pickLang('Sign In to Practice in Studio →', 'Mag-login para Magsanay →', 'Mag-login bang Magsane →')}
                   </Text>
                 </LinearGradient>
               </TouchableOpacity>
@@ -687,14 +982,20 @@ export default function KulitanGuideScreen({ navigation }: KulitanGuideScreenPro
                       onPress={() => {
                         const target = char.latin;
                         setSelectedCardSyllable(null);
-                        navigation.navigate('WriteTrace', { selectedSyllable: target });
+                        if (user) {
+                          navigation.navigate('WriteTrace', { selectedSyllable: target });
+                        } else {
+                          navigation.navigate('Login');
+                        }
                       }}
                       activeOpacity={0.85}
                     >
                       <LinearGradient colors={['#D1582D', '#B83814']} style={styles.modalTraceGradient}>
-                        <MaterialCommunityIcons name="draw-pen" size={17} color="#FFF" style={{ marginRight: 6 }} />
+                        <MaterialCommunityIcons name={user ? 'draw-pen' : 'login'} size={17} color="#FFF" style={{ marginRight: 6 }} />
                         <Text style={styles.modalTraceBtnText}>
-                          {language === 'EN' ? `Practice Tracing "${char.latin.toUpperCase()}"` : `Sanayin ang Pagsulat`}
+                          {user
+                            ? (language === 'EN' ? `Practice Tracing "${char.latin.toUpperCase()}"` : `Sanayin ang Pagsulat`)
+                            : pickLang('Sign In to Practice Tracing', 'Mag-login para Magsulat', 'Mag-login bang Sumulat')}
                         </Text>
                       </LinearGradient>
                     </TouchableOpacity>
@@ -1528,5 +1829,153 @@ const styles = StyleSheet.create({
     color: '#FFFFFF',
     fontFamily: 'Poppins_700Bold',
     fontSize: 14,
+  },
+  // App Guide Tab Styles
+  appGuideHeroCard: {
+    borderRadius: 24,
+    padding: 20,
+    borderWidth: 1.5,
+    borderColor: 'rgba(251, 191, 36, 0.35)',
+    shadowColor: '#0F172A',
+    shadowOffset: { width: 0, height: 6 },
+    shadowOpacity: 0.2,
+    shadowRadius: 12,
+    elevation: 5,
+  },
+  appGuideHeroBadge: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    backgroundColor: 'rgba(251, 191, 36, 0.14)',
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(251, 191, 36, 0.3)',
+    gap: 5,
+    marginBottom: 10,
+  },
+  appGuideHeroBadgeText: {
+    fontFamily: 'Poppins_700Bold',
+    fontSize: 9,
+    color: '#FBBF24',
+    letterSpacing: 1.2,
+  },
+  appGuideHeroTitle: {
+    fontFamily: 'Poppins_700Bold',
+    fontSize: 20,
+    color: '#FFFFFF',
+    marginBottom: 6,
+  },
+  appGuideHeroDesc: {
+    fontFamily: 'Poppins_400Regular',
+    fontSize: 12.5,
+    color: '#CBD5E1',
+    lineHeight: 19,
+    marginBottom: 14,
+  },
+  appGuideStepPillsRow: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  appGuideStepPill: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'rgba(255, 255, 255, 0.08)',
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255, 255, 255, 0.14)',
+    gap: 6,
+  },
+  appGuideStepPillNum: {
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: '#D1582D',
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  appGuideStepPillNumText: {
+    fontFamily: 'Poppins_700Bold',
+    fontSize: 10,
+    color: '#FFFFFF',
+  },
+  appGuideStepPillLabel: {
+    fontFamily: 'Poppins_600SemiBold',
+    fontSize: 11,
+    color: '#FDE68A',
+  },
+  appGuideTipsBox: {
+    marginTop: 12,
+    backgroundColor: '#FAF5EE',
+    borderRadius: 14,
+    padding: 12,
+    borderWidth: 1,
+    borderColor: '#EDE3D8',
+    gap: 8,
+  },
+  appGuideTipRow: {
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 8,
+  },
+  appGuideTipText: {
+    flex: 1,
+    fontFamily: 'Poppins_500Medium',
+    fontSize: 11.5,
+    color: '#334155',
+    lineHeight: 17,
+  },
+  appGuideFooterCard: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: 24,
+    padding: 20,
+    borderWidth: 1.5,
+    borderColor: '#FED7AA',
+    shadowColor: '#D1582D',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.08,
+    shadowRadius: 10,
+    elevation: 3,
+  },
+  appGuideFooterTitle: {
+    fontFamily: 'Poppins_700Bold',
+    fontSize: 16,
+    color: '#0F172A',
+    marginBottom: 4,
+  },
+  appGuideFooterSub: {
+    fontFamily: 'Poppins_400Regular',
+    fontSize: 12,
+    color: '#64748B',
+    lineHeight: 18,
+    marginBottom: 14,
+  },
+  appGuideQuickTabsRow: {
+    flexDirection: 'row',
+    gap: 10,
+    marginBottom: 14,
+  },
+  appGuideQuickTabBtn: {
+    flex: 1,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: '#FFFDFB',
+    paddingVertical: 10,
+    paddingHorizontal: 10,
+    borderRadius: 14,
+    borderWidth: 1.5,
+    borderColor: '#FED7AA',
+    gap: 6,
+  },
+  appGuideQuickTabText: {
+    fontFamily: 'Poppins_600SemiBold',
+    fontSize: 11.5,
+    color: '#0F172A',
   },
 });
